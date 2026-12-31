@@ -738,6 +738,33 @@
       });
 
       /* ================= Spotify player ================= */
+      var spElementActivated = false;
+      function spActivateElementOnce(){
+        if (spElementActivated) return;
+        if (sp.player && typeof sp.player.activateElement === "function"){
+          spElementActivated = true;
+          try { sp.player.activateElement(); } catch(e){}
+        }
+      }
+      document.addEventListener("pointerdown", spActivateElementOnce);
+      document.addEventListener("click", spActivateElementOnce);
+      function spTransferPlayback(){
+        if (!sp.deviceId) return Promise.resolve(null);
+        return spApi("/me/player", {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ device_ids: [sp.deviceId], play: false })
+        }).catch(function(){ return null; });
+      }
+      function spPlayerProblem(type, event){
+        var raw = "";
+        if (event && event.message) raw = String(event.message);
+        else if (type === "not_ready") raw = "device went offline";
+        else raw = "unknown problem";
+        var msg = raw.replace(/\s+/g, " ").trim();
+        if (msg.length > 60) msg = msg.slice(0, 57) + "…";
+        if (!msg) msg = "unknown problem";
+        showToast("Spotify player problem (" + type + ": " + msg + ") — tell Edith exactly what it says");
+      }
       window.onSpotifyWebPlaybackSDKReady = function(){
         spValidToken().then(function(token){ if (token && !sp.player) initSpPlayer(); });
       };
@@ -751,12 +778,9 @@
         sp.player.addListener("ready", function(data){
           sp.deviceId = data.device_id; sp.ready = true;
           renderSpotifyBar();
-          spApi("/me/player", {
-            method: "PUT", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ device_ids: [data.device_id], play: false })
-          }).catch(function(){});
+          spTransferPlayback();
         });
-        sp.player.addListener("not_ready", function(){ sp.ready = false; renderSpotifyBar(); });
+        sp.player.addListener("not_ready", function(data){ sp.ready = false; renderSpotifyBar(); spPlayerProblem("not_ready", data); });
         sp.player.addListener("player_state_changed", function(st){
           if (!st) return;
           sp.paused = st.paused;
@@ -780,12 +804,13 @@
           setPlayingUI(!st.paused);
           renderSpProgress();
         });
-        sp.player.addListener("authentication_error", function(){
+        sp.player.addListener("initialization_error", function(data){ spPlayerProblem("initialization_error", data); });
+        sp.player.addListener("authentication_error", function(data){
           spClearTokens(); sp.connected = false; renderSpotifyBar();
-          showToast("Spotify sign-in expired — tap Connect Spotify");
+          spPlayerProblem("authentication_error", data);
         });
-        sp.player.addListener("account_error", function(){ showToast("Spotify Premium is needed for jukebox playback"); });
-        sp.player.addListener("playback_error", function(){ showToast("Spotify couldn't play that one"); });
+        sp.player.addListener("account_error", function(data){ spPlayerProblem("account_error", data); });
+        sp.player.addListener("playback_error", function(data){ spPlayerProblem("playback_error", data); });
         sp.player.connect();
       }
       function renderSpProgress(){
@@ -798,11 +823,27 @@
       }
       function spPlay(body){
         var q = sp.deviceId ? ("?device_id=" + encodeURIComponent(sp.deviceId)) : "";
-        return spApi("/me/player/play" + q, {
-          method: "PUT", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body || {})
-        }).then(function(r){ if (!r.ok && r.status !== 204) throw new Error("play"); })
-          .catch(function(){ showToast("Couldn't start playback — check Spotify is active"); });
+        var url = "/me/player/play" + q;
+        function attempt(){
+          return spApi(url, {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body || {})
+          }).then(function(r){
+            if (!r.ok && r.status !== 204){ var e = new Error("play"); e.status = r.status; throw e; }
+            return r;
+          });
+        }
+        return attempt().catch(function(err){
+          var status = err && err.status ? err.status : null;
+          if (status === 404 && sp.deviceId){
+            return spTransferPlayback().then(function(){ return attempt(); })
+              .catch(function(err2){
+                var s2 = err2 && err2.status ? err2.status : status;
+                showToast("Couldn't start playback (" + (s2 || "no connection") + ") — tell Edith the number in brackets");
+              });
+          }
+          showToast("Couldn't start playback (" + (status || "no connection") + ") — tell Edith the number in brackets");
+        });
       }
       function playSpTrack(track, contextUri){
         if (!track) return;
@@ -815,12 +856,17 @@
       }
       function queueSpTrack(track){
         if (!track) return;
-        spApi("/me/player/queue?uri=" + encodeURIComponent(track.uri), { method: "POST" })
+        var q = "?uri=" + encodeURIComponent(track.uri);
+        if (sp.deviceId) q += "&device_id=" + encodeURIComponent(sp.deviceId);
+        spApi("/me/player/queue" + q, { method: "POST" })
           .then(function(r){
-            if (!r.ok && r.status !== 204) throw new Error("queue");
+            if (!r.ok && r.status !== 204){ var e = new Error("queue"); e.status = r.status; throw e; }
             showToast("Queued “" + track.title + "” — see Playlist for what's coming up");
           })
-          .catch(function(){ showToast("Couldn't add that to the queue"); });
+          .catch(function(err){
+            var code = err && err.status ? err.status : null;
+            showToast("Couldn't add that to the queue (" + (code || "no connection") + ") — tell Edith the number in brackets");
+          });
       }
       function spEnsureDevice(cb){
         if (sp.ready && sp.deviceId) { cb(); return; }
