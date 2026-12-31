@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <link rel="manifest" href="manifest.json" />
+    <meta name="theme-color" content="#0d0d24" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" href="data:," />
     <title>Home Bar Jukebox</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -873,13 +878,30 @@
           return;
         }
         var q = catDef(genre).query;
-        spApiJson("/search?q=" + encodeURIComponent(q) + "&type=track&limit=30&market=GB").then(function(data){
+        /* Personal-tier apps cap Search at limit=10 — page three times and merge */
+        var merged = []; var seen = {};
+        function fetchCatPage(offset){
+          return spApiJson("/search?q=" + encodeURIComponent(q) + "&type=track&limit=10&offset=" + offset + "&market=GB").then(function(data){
+            data = data || {};
+            var items = (data.tracks && data.tracks.items) || [];
+            items.forEach(function(t){
+              var nt = normTrack(t);
+              if (!nt) return;
+              var key = nt.id || nt.uri;
+              if (seen[key]) return;
+              seen[key] = true;
+              merged.push(nt);
+            });
+            if (items.length >= 10 && offset + 10 < 30){
+              return fetchCatPage(offset + 10).catch(function(){ /* keep what we have */ });
+            }
+          });
+        }
+        fetchCatPage(0).then(function(){
           if (state.browseMode !== "catResults") return;
-          data = data || {};
-          var tracks = ((data.tracks && data.tracks.items) || []).map(normTrack).filter(Boolean);
           state.catPlaylists = [];
-          state.lastPool = tracks.slice();
-          renderSpTracks(tracks);
+          state.lastPool = merged.slice();
+          renderSpTracks(merged);
         }).catch(function(err){
           els.browseCount.textContent = spErrText(err);
         });
@@ -949,7 +971,7 @@
         els.browseTitle.textContent = pl.name;
         els.browseCount.textContent = "Loading songs…";
         els.grid.innerHTML = "";
-        spApiJson("/playlists/" + pl.id + "/tracks?limit=100&market=GB").then(function(data){
+        spApiJson("/playlists/" + pl.id + "/tracks?limit=50&market=GB").then(function(data){
           if (state.browseMode !== "playlistTracks") return;
           data = data || {};
           var tracks = ((data.items || []).map(function(it){ return normTrack(it && it.track); })).filter(Boolean);
@@ -1102,7 +1124,7 @@
         var seq = ++spSearchSeq;
         /* Search types are track / artist / album only — never playlist */
         var type = state.searchMode==="album" ? "album,track" : state.searchMode==="title" ? "track" : "track,artist,album";
-        spApiJson("/search?q=" + encodeURIComponent(q) + "&type=" + type + "&limit=30&market=GB").then(function(data){
+        spApiJson("/search?q=" + encodeURIComponent(q) + "&type=" + type + "&limit=10&market=GB").then(function(data){
           if (seq !== spSearchSeq || state.view !== "search") return;
           data = data || {};
           els.searchResults.innerHTML = "";
@@ -1153,9 +1175,18 @@
         meta.appendChild(rt); meta.appendChild(document.createElement("br")); meta.appendChild(ra);
         b.appendChild(th); b.appendChild(meta);
         b.addEventListener("click", function(){
-          spApiJson("/artists/" + ar.id + "/top-tracks?market=GB").then(function(data){
+          /* top-tracks is 403 for this app tier — search by artist instead */
+          var aq = 'artist:"' + ar.name + '"';
+          spApiJson("/search?q=" + encodeURIComponent(aq) + "&type=track&limit=10&market=GB").then(function(data){
             data = data || {};
-            var tracks = ((data.tracks || []).map(normTrack)).filter(Boolean);
+            var items = (data.tracks && data.tracks.items) || [];
+            var tracks = items.filter(function(t){
+              var arts = (t && t.artists) || [];
+              var hasIds = !!ar.id && arts.some(function(a){ return a && a.id; });
+              if (hasIds) return arts.some(function(a){ return a && a.id === ar.id; });
+              var target = (ar.name || "").toLowerCase();
+              return arts.some(function(a){ return a && (a.name || "").toLowerCase() === target; });
+            }).map(normTrack).filter(Boolean);
             if (!tracks.length){ showToast("No top songs found for " + ar.name); return; }
             state.lastPool = tracks.slice();
             els.searchResults.innerHTML = "";
