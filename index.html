@@ -593,9 +593,13 @@
       function spApiJson(path, options){
         return spApi(path, options).then(function(r){
           if (r.status === 204) return null;
-          if (!r.ok) throw new Error("api " + r.status);
+          if (!r.ok){ var e = new Error("api " + r.status); e.status = r.status; throw e; }
           return r.json();
         });
+      }
+      function spErrText(err){
+        var code = err && err.status ? err.status : null;
+        return "Couldn't load Spotify (" + (code || "no connection") + ") — tell Edith the number in brackets";
       }
 
       /* ================= Shared state / elements ================= */
@@ -659,8 +663,13 @@
       function coverStyle(song){ return "background: linear-gradient(135deg, hsl("+song.h[0]+", 65%, 44%), hsl("+song.h[1]+", 60%, 30%));"; }
       function spImg(images, min){
         if (!images || !images.length) return "";
-        var best = images[0].url;
-        for (var i=0;i<images.length;i++){ if (images[i].width >= (min||200)) best = images[i].url; }
+        var best = "";
+        for (var i=0;i<images.length;i++){
+          var im = images[i];
+          if (!im || !im.url) continue;
+          if (!best) best = im.url;
+          if (im.width >= (min||200)) best = im.url;
+        }
         return best;
       }
       function normTrack(t){
@@ -668,7 +677,7 @@
         return {
           uri: t.uri, id: t.id,
           title: t.name || "Unknown",
-          artist: (t.artists || []).map(function(a){ return a.name; }).join(", ") || "Unknown artist",
+          artist: (t.artists || []).map(function(a){ return a ? a.name : ""; }).filter(Boolean).join(", ") || "Unknown artist",
           album: t.album ? t.album.name : "",
           img: t.album ? spImg(t.album.images, 200) : "",
           dur: Math.round((t.duration_ms || 0) / 1000)
@@ -843,51 +852,55 @@
         showView("browse");
       }
 
-      /* ---- Spotify category: playlists + tracks from Search ---- */
+      /* ---- Spotify categories: track-only Search (new apps can't browse
+         other people's playlists); "All" shows Wayne's own playlists ---- */
       function loadSpCategory(genre){
         state.browseMode = "catResults";
         els.browseTitle.textContent = genre==="All" ? "Your Spotify" : genre;
         els.browseCount.textContent = "Loading from Spotify…";
         els.grid.innerHTML = "";
-        var q = genre==="All" ? "party classics" : catDef(genre).query;
-        var path = genre==="All"
-          ? "/me/playlists?limit=24"
-          : "/search?q=" + encodeURIComponent(q) + "&type=playlist,track&limit=18&market=GB";
-        spApiJson(path).then(function(data){
+        if (genre === "All"){
+          spApiJson("/me/playlists?limit=24").then(function(data){
+            if (state.browseMode !== "catResults") return;
+            data = data || {};
+            var playlists = (data.items || []).filter(Boolean);
+            state.catPlaylists = playlists;
+            state.lastPool = [];
+            renderSpPlaylists(playlists);
+          }).catch(function(err){
+            els.browseCount.textContent = spErrText(err);
+          });
+          return;
+        }
+        var q = catDef(genre).query;
+        spApiJson("/search?q=" + encodeURIComponent(q) + "&type=track&limit=30&market=GB").then(function(data){
           if (state.browseMode !== "catResults") return;
-          var playlists = [], tracks = [];
-          if (genre==="All"){
-            playlists = (data.items || []);
-          } else {
-            playlists = (data.playlists && data.playlists.items) || [];
-            tracks = ((data.tracks && data.tracks.items) || []).map(normTrack).filter(Boolean);
-          }
-          state.catPlaylists = playlists;
+          data = data || {};
+          var tracks = ((data.tracks && data.tracks.items) || []).map(normTrack).filter(Boolean);
+          state.catPlaylists = [];
           state.lastPool = tracks.slice();
-          renderSpCategory(playlists, tracks, genre);
-        }).catch(function(){
-          els.browseCount.textContent = "Couldn't load Spotify just now — check your connection";
+          renderSpTracks(tracks);
+        }).catch(function(err){
+          els.browseCount.textContent = spErrText(err);
         });
       }
-      function renderSpCategory(playlists, tracks, genre){
+      function renderSpPlaylists(playlists){
         els.grid.innerHTML = "";
-        var total = playlists.length + tracks.length;
-        els.browseCount.textContent = total ? "Tap a playlist to open it, or a song to play it" : "Nothing found on Spotify for this one";
-        if (playlists.length){
-          var lab = document.createElement("p"); lab.className = "section-label"; lab.textContent = "Playlists";
-          els.grid.appendChild(lab);
-          playlists.filter(Boolean).forEach(function(pl){
-            els.grid.appendChild(spPlaylistCard(pl));
-          });
+        els.browseCount.textContent = playlists.length ? "Your own playlists — tap one to open it" : "No playlists on your Spotify yet";
+        if (!playlists.length){
+          var p=document.createElement("p"); p.className="no-results"; p.textContent="No playlists found — try a category or Search instead."; els.grid.appendChild(p);
+          return;
         }
-        if (tracks.length){
-          var lab2 = document.createElement("p"); lab2.className = "section-label"; lab2.textContent = "Top Songs";
-          els.grid.appendChild(lab2);
-          tracks.forEach(function(tr){ els.grid.appendChild(spTrackCard(tr, null)); });
+        playlists.forEach(function(pl){ els.grid.appendChild(spPlaylistCard(pl)); });
+      }
+      function renderSpTracks(tracks){
+        els.grid.innerHTML = "";
+        els.browseCount.textContent = tracks.length ? tracks.length + " songs — tap one to play it, or + Queue to line it up" : "Nothing found on Spotify for this one";
+        if (!tracks.length){
+          var p=document.createElement("p"); p.className="no-results"; p.textContent="No Spotify songs here — try Search instead."; els.grid.appendChild(p);
+          return;
         }
-        if (!total){
-          var p=document.createElement("p"); p.className="no-results"; p.textContent="No Spotify results here — try Search instead."; els.grid.appendChild(p);
-        }
+        tracks.forEach(function(tr){ els.grid.appendChild(spTrackCard(tr, null)); });
       }
       function spPlaylistCard(pl){
         var card=document.createElement("button"); card.type="button"; card.className="card";
@@ -938,7 +951,8 @@
         els.grid.innerHTML = "";
         spApiJson("/playlists/" + pl.id + "/tracks?limit=100&market=GB").then(function(data){
           if (state.browseMode !== "playlistTracks") return;
-          var tracks = ((data.items || []).map(function(it){ return normTrack(it.track); })).filter(Boolean);
+          data = data || {};
+          var tracks = ((data.items || []).map(function(it){ return normTrack(it && it.track); })).filter(Boolean);
           state.lastPool = tracks.slice();
           els.browseCount.textContent = tracks.length + (tracks.length===1?" song":" songs") + " — tap one to play it (Back returns to playlists)";
           els.grid.innerHTML = "";
@@ -946,8 +960,8 @@
             var p=document.createElement("p"); p.className="no-results"; p.textContent="This playlist is empty."; els.grid.appendChild(p); return;
           }
           tracks.forEach(function(tr){ els.grid.appendChild(spTrackCard(tr, pl.uri)); });
-        }).catch(function(){
-          els.browseCount.textContent = "Couldn't open that playlist — try again";
+        }).catch(function(err){
+          els.browseCount.textContent = spErrText(err);
         });
       }
 
@@ -1086,13 +1100,15 @@
         }
         var loading=document.createElement("p"); loading.className="result-none"; loading.textContent="Searching Spotify…"; els.searchResults.appendChild(loading);
         var seq = ++spSearchSeq;
+        /* Search types are track / artist / album only — never playlist */
         var type = state.searchMode==="album" ? "album,track" : state.searchMode==="title" ? "track" : "track,artist,album";
         spApiJson("/search?q=" + encodeURIComponent(q) + "&type=" + type + "&limit=30&market=GB").then(function(data){
           if (seq !== spSearchSeq || state.view !== "search") return;
+          data = data || {};
           els.searchResults.innerHTML = "";
           var tracks = ((data.tracks && data.tracks.items) || []).map(normTrack).filter(Boolean);
-          var artists = (data.artists && data.artists.items) || [];
-          var albums = (data.albums && data.albums.items) || [];
+          var artists = ((data.artists && data.artists.items) || []).filter(Boolean);
+          var albums = ((data.albums && data.albums.items) || []).filter(Boolean);
           state.lastPool = tracks.slice();
           if (!tracks.length && !artists.length && !albums.length){
             var none=document.createElement("p"); none.className="result-none"; none.textContent="No Spotify matches for “"+state.query+"” — try Clear and start again."; els.searchResults.appendChild(none); return;
@@ -1104,10 +1120,10 @@
           albums.slice(0, 6).forEach(function(al){
             els.searchResults.appendChild(spAlbumChip(al));
           });
-        }).catch(function(){
+        }).catch(function(err){
           if (seq !== spSearchSeq) return;
           els.searchResults.innerHTML = "";
-          var e=document.createElement("p"); e.className="result-none"; e.textContent="Search didn't go through — check your connection and type again."; els.searchResults.appendChild(e);
+          var e=document.createElement("p"); e.className="result-none"; e.textContent=spErrText(err); els.searchResults.appendChild(e);
         });
       }
       function spResultChip(tr, contextUri){
@@ -1138,6 +1154,7 @@
         b.appendChild(th); b.appendChild(meta);
         b.addEventListener("click", function(){
           spApiJson("/artists/" + ar.id + "/top-tracks?market=GB").then(function(data){
+            data = data || {};
             var tracks = ((data.tracks || []).map(normTrack)).filter(Boolean);
             if (!tracks.length){ showToast("No top songs found for " + ar.name); return; }
             state.lastPool = tracks.slice();
@@ -1146,7 +1163,7 @@
             els.searchResults.appendChild(head);
             tracks.forEach(function(tr){ els.searchResults.appendChild(spResultChip(tr, null)); });
             spEnsureDevice(function(){ spPlay({ uris: tracks.map(function(t){ return t.uri; }) }); });
-          }).catch(function(){ showToast("Couldn't load that artist"); });
+          }).catch(function(err){ showToast(spErrText(err)); });
         });
         return b;
       }
@@ -1164,6 +1181,7 @@
         b.appendChild(th); b.appendChild(meta);
         b.addEventListener("click", function(){
           spApiJson("/albums/" + al.id + "/tracks?limit=50&market=GB").then(function(data){
+            data = data || {};
             var items = data.items || [];
             if (!items.length){ showToast("That album has no playable songs here"); return; }
             var tracks = items.map(function(t){
@@ -1174,7 +1192,7 @@
             var head=document.createElement("p"); head.className="result-none"; head.textContent=al.name + " — tap a song to play the album from there";
             els.searchResults.appendChild(head);
             tracks.forEach(function(tr){ els.searchResults.appendChild(spResultChip(tr, al.uri)); });
-          }).catch(function(){ showToast("Couldn't open that album"); });
+          }).catch(function(err){ showToast(spErrText(err)); });
         });
         return b;
       }
