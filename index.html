@@ -132,8 +132,9 @@
       /* Category tiles — the Sound Leisure look */
       .cats{
         flex:1 1 auto;min-height:0;display:grid;gap:12px;
-        grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;
-        overflow:hidden;padding:2px;
+        grid-template-columns:repeat(5,1fr);grid-auto-rows:clamp(170px,17vw,250px);
+        overflow-y:auto;overscroll-behavior:contain;align-content:start;
+        padding:2px 4px 6px 2px;scrollbar-width:thin;scrollbar-color:var(--blue2) transparent;
       }
       .cat{
         border:2px solid rgba(255,255,255,.9);border-radius:6px;cursor:pointer;padding:0;overflow:hidden;position:relative;
@@ -159,8 +160,8 @@
         display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));grid-auto-rows:248px;gap:12px;
         align-content:start;padding:2px 4px 6px 2px;scrollbar-width:thin;scrollbar-color:var(--blue2) transparent;
       }
-      .grid::-webkit-scrollbar,.queue-list::-webkit-scrollbar{width:10px}
-      .grid::-webkit-scrollbar-thumb,.queue-list::-webkit-scrollbar-thumb{background:var(--blue2);border-radius:999px}
+      .grid::-webkit-scrollbar,.queue-list::-webkit-scrollbar,.cats::-webkit-scrollbar{width:10px}
+      .grid::-webkit-scrollbar-thumb,.queue-list::-webkit-scrollbar-thumb,.cats::-webkit-scrollbar-thumb{background:var(--blue2);border-radius:999px}
       .card{
         text-align:left;border:2px solid rgba(255,255,255,.75);background:#14142c;border-radius:8px;padding:8px;cursor:pointer;
         font-family:inherit;color:var(--text);display:flex;flex-direction:column;gap:7px;box-shadow:0 6px 14px rgba(0,0,0,.45);width:100%;
@@ -286,7 +287,7 @@
       .toast.show{opacity:1;transform:translate(-50%,0)}
 
       @media (max-width:900px){
-        .cats{grid-template-columns:repeat(3,1fr)}
+        .cats{grid-template-columns:repeat(3,1fr);grid-auto-rows:clamp(150px,30vw,240px)}
         .disco-wrap{display:none}
         .vol-row{display:none}
         .np-cover{width:50px;height:62px}
@@ -295,7 +296,7 @@
         .grid{grid-auto-rows:232px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
       }
       @media (max-width:560px){
-        .cats{grid-template-columns:repeat(2,1fr)}
+        .cats{grid-template-columns:repeat(2,1fr);grid-auto-rows:clamp(140px,44vw,200px)}
         .navbtn label{display:none}
         .navbtn{min-height:56px}
         .navbtn svg{width:24px;height:24px}
@@ -492,7 +493,40 @@
         { genre: "Britpop",       query: "Britpop",       big: "Britpop &<br>Beyond",   small: "90s Britain", bg: "linear-gradient(135deg,#0e5aa8,#29b6f6 60%,#0b3d75)", demo: "Eighties On" },
         { genre: "Disco",         query: "Disco",         big: "Disco<br>Hits",         small: "Seventies",   bg: "linear-gradient(135deg,#e65100,#ff9100 55%,#ff3d00)", demo: "Seventies" },
         { genre: "Rock 'n' Roll", query: "Rock and Roll", big: "Rock 'n'<br>Roll",      small: "50s Classics", bg: "linear-gradient(135deg,#7b1e8f,#e040fb 60%,#4a1060)", demo: "Rock 'n' Roll" },
-        { genre: "Soul & Motown", query: "Motown Soul",   big: "Soul &<br>Motown",      small: "",            bg: "linear-gradient(135deg,#c62828,#ff5252 55%,#7f0000)", demo: "Soul & Motown" }
+        { genre: "Soul & Motown", query: "Motown Soul",   big: "Soul &<br>Motown",      small: "",            bg: "linear-gradient(135deg,#c62828,#ff5252 55%,#7f0000)", demo: "Soul & Motown" },
+        { genre: "50s", query: "year:1950-1959", big: "The<br>50s", small: "Fifties", bg: "linear-gradient(135deg,#5d4037,#ffb300 55%,#3e2723)", demo: "Rock 'n' Roll" },
+        { genre: "90s", query: "year:1990-1999", big: "The<br>90s", small: "Nineties", bg: "linear-gradient(135deg,#006064,#00bcd4 55%,#00363a)", demo: "Eighties On" },
+        { genre: "00s", query: "year:2000-2009", big: "The<br>00s", small: "Noughties", bg: "linear-gradient(135deg,#4527a0,#7c4dff 55%,#1a0b4d)", demo: "Eighties On" },
+        { genre: "10s", query: "year:2010-2019", big: "The<br>10s", small: "Twenty-Tens", bg: "linear-gradient(135deg,#2e7d32,#69f0ae 55%,#14401a)", demo: "Eighties On" },
+        { genre: "20s", query: "year:2020-2029", big: "The<br>20s", small: "Right Now", bg: "linear-gradient(135deg,#880e4f,#ff4081 55%,#4d001f)", demo: "Eighties On" },
+        { genre: "Blues", query: "genre:\"blues\"", big: "Blues", small: "Delta & Chicago", bg: "linear-gradient(135deg,#1a237e,#3949ab 55%,#0a0e33)", demo: "Soul & Motown" },
+        { genre: "Jazz", query: "genre:\"jazz\"", big: "Jazz", small: "Smooth & Swing", bg: "linear-gradient(135deg,#4a148c,#8e24aa 55%,#26063d)", demo: "Soul & Motown" },
+        { genre: "Indie", query: "genre:\"indie\"", big: "Indie", small: "Guitar Bands", bg: "linear-gradient(135deg,#33691e,#9ccc65 55%,#1b330d)", demo: "Eighties On" },
+        { genre: "Metal", query: "genre:\"metal\"", big: "Metal", small: "Turn It Up", bg: "linear-gradient(135deg,#212121,#616161 55%,#000000)", demo: "Eighties On" },
+        { genre: "Punk", query: "genre:\"punk\"", big: "Punk", small: "Raw & Fast", bg: "linear-gradient(135deg,#bf360c,#ff7043 55%,#5f1900)", demo: "Eighties On" },
+        { genre: "Hip Hop & Rap", query: "genre:\"hip-hop\"", big: "Hip Hop<br>& Rap", small: "", bg: "linear-gradient(135deg,#311b92,#651fff 55%,#180a52)", demo: "Eighties On" },
+        { genre: "Funk", query: "genre:\"funk\"", big: "Funk", small: "Get Down", bg: "linear-gradient(135deg,#e65100,#ffb300 55%,#7a2d00)", demo: "Seventies" },
+        { genre: "Folk", query: "genre:\"folk\"", big: "Folk", small: "Acoustic Roots", bg: "linear-gradient(135deg,#3e2723,#8d6e63 55%,#1c100c)", demo: "Sixties" },
+        { genre: "Latin", query: "genre:\"latin\"", big: "Latin", small: "Salsa & Sun", bg: "linear-gradient(135deg,#b71c1c,#ff9800 55%,#5c0000)", demo: "Singalong" },
+        { genre: "Acoustic & Chill", query: "genre:\"acoustic\"", big: "Acoustic<br>& Chill", small: "Unplugged", bg: "linear-gradient(135deg,#00695c,#80cbc4 55%,#00332c)", demo: "Singalong" },
+        { genre: "Crooners & Swing", query: "big band swing", big: "Crooners<br>& Swing", small: "Big Band", bg: "linear-gradient(135deg,#6a1b9a,#ba68c8 55%,#38006b)", demo: "Sixties" },
+        { genre: "Power Ballads", query: "power ballad", big: "Power<br>Ballads", small: "Lighters Up", bg: "linear-gradient(135deg,#ad1457,#f48fb1 55%,#560027)", demo: "Eighties On" },
+        { genre: "One-Hit Wonders", query: "one hit wonder", big: "One-Hit<br>Wonders", small: "", bg: "linear-gradient(135deg,#00838f,#4dd0e1 55%,#00434a)", demo: "Singalong" },
+        { genre: "Duets", query: "duet", big: "Duets", small: "Two Voices", bg: "linear-gradient(135deg,#c2185b,#ff80ab 55%,#6d0030)", demo: "Singalong" },
+        { genre: "Musicals & Movies", query: "musical soundtrack", big: "Musicals<br>& Movies", small: "Stage & Screen", bg: "linear-gradient(135deg,#f9a825,#ffd54f 55%,#8d5a00)", demo: "Singalong" },
+        { genre: "Karaoke Favourites", query: "karaoke", big: "Karaoke<br>Favourites", small: "Grab the Mic", bg: "linear-gradient(135deg,#0277bd,#4fc3f7 55%,#013a5c)", demo: "Singalong" },
+        { genre: "Road Trip", query: "driving songs", big: "Road<br>Trip", small: "Windows Down", bg: "linear-gradient(135deg,#558b2f,#aed581 55%,#24400f)", demo: "Eighties On" },
+        { genre: "Wedding Favourites", query: "wedding songs", big: "Wedding<br>Favourites", small: "First Dance", bg: "linear-gradient(135deg,#ec407a,#f8bbd0 55%,#7c1040)", demo: "Singalong" },
+        { genre: "The Beatles", query: "artist:\"The Beatles\"", big: "The<br>Beatles", small: "Fab Four", bg: "linear-gradient(135deg,#37474f,#90a4ae 55%,#102027)", demo: "Sixties" },
+        { genre: "Elvis", query: "artist:\"Elvis Presley\"", big: "Elvis", small: "The King", bg: "linear-gradient(135deg,#8e0000,#ff5252 55%,#4a0000)", demo: "Rock 'n' Roll" },
+        { genre: "Abba", query: "artist:\"ABBA\"", big: "Abba", small: "Super Troupers", bg: "linear-gradient(135deg,#1565c0,#64b5f6 55%,#0a3470)", demo: "Seventies" },
+        { genre: "Queen", query: "artist:\"Queen\"", big: "Queen", small: "Freddie & Co", bg: "linear-gradient(135deg,#4e342e,#d7ccc8 55%,#241512)", demo: "Eighties On" },
+        { genre: "Michael Jackson", query: "artist:\"Michael Jackson\"", big: "Michael<br>Jackson", small: "King of Pop", bg: "linear-gradient(135deg,#212121,#9e9e9e 55%,#000000)", demo: "Eighties On" },
+        { genre: "Elton John", query: "artist:\"Elton John\"", big: "Elton<br>John", small: "Rocket Man", bg: "linear-gradient(135deg,#6a1b9a,#ce93d8 55%,#38006b)", demo: "Seventies" },
+        { genre: "David Bowie", query: "artist:\"David Bowie\"", big: "David<br>Bowie", small: "Starman", bg: "linear-gradient(135deg,#0d47a1,#42a5f5 55%,#062452)", demo: "Seventies" },
+        { genre: "Madonna", query: "artist:\"Madonna\"", big: "Madonna", small: "Queen of Pop", bg: "linear-gradient(135deg,#ad1457,#f06292 55%,#560027)", demo: "Eighties On" },
+        { genre: "Whitney Houston", query: "artist:\"Whitney Houston\"", big: "Whitney<br>Houston", small: "The Voice", bg: "linear-gradient(135deg,#7b1fa2,#ba68c8 55%,#3d0a52)", demo: "Eighties On" },
+        { genre: "Oasis", query: "artist:\"Oasis\"", big: "Oasis", small: "Gallagher Brothers", bg: "linear-gradient(135deg,#006064,#26c6da 55%,#00363a)", demo: "Eighties On" }
       ];
 
       /* ================= Spotify config ================= */
